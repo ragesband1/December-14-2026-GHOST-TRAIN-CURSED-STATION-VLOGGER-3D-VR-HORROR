@@ -1,0 +1,1524 @@
+<!DOCTYPE html>
+<html lang="tl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GHOST TRAIN: CURSED STATION & VLOGGER 3D VR HORROR</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Orbitron:wght@500;700;900&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body, html {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #050208; color: #f3e8ff;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-horror { font-family: 'Creepster', cursive; letter-spacing: 2px; }
+    .font-cyber { font-family: 'Orbitron', sans-serif; }
+
+    /* 2s to 5s Neon Glow Hover Transitions */
+    .neon-card {
+      background: rgba(12, 6, 22, 0.85);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      box-shadow: 0 0 15px rgba(139, 92, 246, 0.15);
+      transition: all 3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .neon-card:hover {
+      border-color: #ff1e56;
+      box-shadow: 0 0 40px rgba(255, 30, 86, 0.65), inset 0 0 25px rgba(168, 85, 247, 0.35);
+      transform: translateY(-4px) scale(1.01);
+    }
+    .neon-btn {
+      transition: all 2.5s ease;
+      box-shadow: 0 0 12px rgba(220, 38, 38, 0.3);
+    }
+    .neon-btn:hover {
+      box-shadow: 0 0 35px rgba(255, 0, 85, 0.9), 0 0 60px rgba(168, 85, 247, 0.6);
+      filter: brightness(1.2);
+    }
+
+    /* VR Visor Overlay Effect */
+    .vr-visor-active::after {
+      content: "";
+      position: fixed; inset: 0; pointer-events: none; z-index: 45;
+      background:
+        radial-gradient(circle at 25% 50%, transparent 32%, rgba(0,0,0,0.88) 48%),
+        radial-gradient(circle at 75% 50%, transparent 32%, rgba(0,0,0,0.88) 48%);
+      box-shadow: inset 0 0 90px #000;
+    }
+    .vr-divider {
+      display: none;
+    }
+    .vr-visor-active .vr-divider {
+      display: block; position: fixed; top: 0; bottom: 0; left: 50%;
+      width: 4px; background: rgba(0,0,0,0.95); z-index: 46; pointer-events: none;
+      box-shadow: 0 0 20px #000;
+    }
+
+    /* Scanlines & Horror Vignette */
+    .crt-overlay {
+      position: fixed; inset: 0; pointer-events: none; z-index: 40;
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.28) 50%),
+                  radial-gradient(circle, transparent 55%, rgba(0,0,0,0.82) 100%);
+      background-size: 100% 3px, 100% 100%;
+    }
+
+    @keyframes pulseDanger {
+      0%, 100% { box-shadow: 0 0 15px rgba(239,68,68,0.4); }
+      50% { box-shadow: 0 0 40px rgba(239,68,68,0.95); }
+    }
+    .danger-pulse { animation: pulseDanger 0.8s infinite; }
+
+    @keyframes shakeScreen {
+      0% { transform: translate(0, 0) rotate(0deg); }
+      20% { transform: translate(-8px, 6px) rotate(-1deg); }
+      40% { transform: translate(8px, -6px) rotate(1deg); }
+      60% { transform: translate(-6px, -4px) rotate(0.5deg); }
+      80% { transform: translate(6px, 5px) rotate(-0.5deg); }
+      100% { transform: translate(0, 0) rotate(0deg); }
+    }
+    .jumpscare-shake { animation: shakeScreen 0.35s infinite; }
+
+    /* Custom Scrollbar for Highscores */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: #090412; }
+    ::-webkit-scrollbar-thumb { background: #7e22ce; border-radius: 9999px; }
+  </style>
+</head>
+<body class="relative w-full h-full overflow-hidden">
+
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvas-container" class="fixed inset-0 w-full h-full z-0"></div>
+
+  <!-- CRT & VR Visor Overlays -->
+  <div class="crt-overlay"></div>
+  <div class="vr-divider"></div>
+
+  <!-- Red Jumpscare Flash Layer -->
+  <div id="jumpscare-overlay" class="hidden fixed inset-0 z-50 bg-red-950/90 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+    <div id="jumpscare-skull" class="text-8xl md:text-9xl mb-4 animate-bounce">💀</div>
+    <h1 id="jumpscare-title" class="font-horror text-4xl md:text-7xl text-red-500 drop-shadow-[0_0_25px_rgba(255,0,0,1)] mb-3">
+      KINUHA NA NG GRIM REAPER ANG KALULUWA MO!
+    </h1>
+    <p id="jumpscare-reason" class="text-lg md:text-2xl text-red-200 max-w-2xl mb-6 font-semibold"></p>
+    <div class="flex flex-wrap gap-4 justify-center">
+      <button onclick="retryCurrentLevel()" class="neon-btn px-6 py-3 rounded-xl bg-red-700 hover:bg-red-600 text-white font-cyber font-bold tracking-wider cursor-pointer">
+        ULITIN ANG LEVEL (<span id="retry-lvl-label">1</span>)
+      </button>
+      <button onclick="returnToHub()" class="neon-btn px-6 py-3 rounded-xl bg-purple-900 hover:bg-purple-800 border border-purple-400/50 text-white font-cyber font-bold tracking-wider cursor-pointer">
+        BUMALIK SA VR HUB
+      </button>
+    </div>
+  </div>
+
+  <!-- Level Victory / Level 100 Immortal Modal -->
+  <div id="victory-overlay" class="hidden fixed inset-0 z-50 bg-black/85 flex flex-col items-center justify-center p-6 text-center backdrop-blur-md">
+    <div id="victory-icon" class="text-7xl md:text-8xl mb-3">🔥🚆</div>
+    <h2 id="victory-title" class="font-cyber text-3xl md:text-5xl font-black text-emerald-400 drop-shadow-[0_0_20px_rgba(16,185,129,0.8)] mb-2">
+      NAKALIGTAS KA SA LEVEL 1!
+    </h2>
+    <p id="victory-desc" class="text-purple-200 text-base md:text-xl max-w-xl mb-4"></p>
+    <div id="permanent-stamp-box" class="bg-purple-950/80 border border-emerald-400/60 rounded-xl p-4 mb-6 max-w-lg w-full text-xs md:text-sm text-emerald-300 font-mono">
+      <!-- Real-time permanent stamp info injected here -->
+    </div>
+    <div class="flex flex-wrap gap-4 justify-center">
+      <button id="next-level-btn" onclick="startNextLevel()" class="neon-btn px-8 py-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-cyber font-bold text-lg tracking-wider cursor-pointer">
+        SUSUNOD NA LEVEL ➔
+      </button>
+      <button onclick="returnToHub()" class="neon-btn px-6 py-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-purple-500/40 text-purple-200 font-cyber font-bold cursor-pointer">
+        VR HUB & HIGHSCORES
+      </button>
+    </div>
+  </div>
+
+  <!-- TOP PERSISTENT VR CONTROL BAR -->
+  <header class="fixed top-0 left-0 right-0 z-30 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-black/75 border-b border-purple-500/30 backdrop-blur-md">
+    <div class="flex items-center gap-3">
+      <span class="text-2xl">🚆</span>
+      <div>
+        <div class="font-cyber text-xs md:text-sm font-black tracking-widest text-fuchsia-400">GHOST TRAIN 3D VR HORROR</div>
+        <div class="text-[11px] text-purple-300">Player: <span id="hud-player-name" class="font-bold text-amber-300">CURSED_SOUL</span> | <span id="live-clock" class="font-mono text-emerald-400"></span></div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button onclick="openNameModal()" class="px-3 py-1.5 rounded-lg bg-purple-950/90 hover:bg-purple-800 border border-purple-500/40 text-xs font-semibold text-purple-200 cursor-pointer">
+        ✏️ Pangalan
+      </button>
+      <button id="btn-vr-toggle" onclick="toggleVRMode()" class="px-3 py-1.5 rounded-lg bg-indigo-950/90 hover:bg-indigo-800 border border-cyan-400/40 text-xs font-cyber font-bold text-cyan-300 cursor-pointer">
+        🥽 VR VISOR: OFF
+      </button>
+      <button id="btn-audio-toggle" onclick="toggleAudio()" class="px-3 py-1.5 rounded-lg bg-rose-950/90 hover:bg-rose-800 border border-rose-500/40 text-xs font-cyber font-bold text-rose-300 cursor-pointer">
+        🔊 HORROR AUDIO: ON
+      </button>
+      <button id="btn-voice-toggle" onclick="toggleVoice()" class="px-3 py-1.5 rounded-lg bg-amber-950/90 hover:bg-amber-800 border border-amber-500/40 text-xs font-cyber font-bold text-amber-300 cursor-pointer">
+        🗣️ AI VOICE: ON
+      </button>
+    </div>
+  </header>
+
+  <!-- PLAYER NAME SETUP MODAL -->
+  <div id="name-modal" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 backdrop-blur-md">
+    <div class="neon-card rounded-2xl p-6 md:p-8 max-w-md w-full text-center">
+      <div class="text-5xl mb-3">🕯️</div>
+      <h2 class="font-cyber text-2xl font-black text-fuchsia-400 mb-2">ILAGAY ANG IYONG PANGALAN</h2>
+      <p class="text-xs md:text-sm text-purple-200 mb-5">
+        Ang pangalan mo at real-time timestamp ay isusulat sa <span class="text-amber-400 font-bold">Permanent Cursed Archive</span> kapag nakaligtas ka at naabot ang Level 100. Hindi na ito mabubura kailanman!
+      </p>
+      <input id="player-name-input" type="text" maxlength="22" placeholder="Halimbawa: JUAN_DELA_CRUZ"
+        class="w-full px-4 py-3 rounded-xl bg-black/80 border border-purple-500/60 text-center font-cyber text-lg text-amber-300 focus:outline-none focus:border-rose-500 mb-4" />
+      <button onclick="savePlayerName()" class="neon-btn w-full py-3 rounded-xl bg-gradient-to-r from-purple-700 to-rose-700 font-cyber font-bold text-white tracking-wider cursor-pointer">
+        KUMPIRMAHIN ANG KALULUWA
+      </button>
+    </div>
+  </div>
+
+  <!-- MAIN VR HUB LAUNCHER SCREEN -->
+  <main id="hub-screen" class="fixed inset-0 z-20 pt-16 pb-4 px-4 overflow-y-auto flex flex-col items-center justify-start md:justify-center">
+    <div class="max-w-6xl w-full mx-auto my-auto">
+      <div class="text-center mb-5">
+        <span class="inline-block px-3 py-1 rounded-full bg-rose-950/80 border border-rose-500/50 text-rose-300 text-xs font-cyber tracking-widest mb-2">
+          3D WEBGL HORROR DUAL-EXPERIENCE • LEVELS 1–100
+        </span>
+        <h1 class="font-horror text-4xl sm:text-5xl md:text-6xl text-transparent bg-clip-text bg-gradient-to-r from-rose-500 via-fuchsia-400 to-amber-400 drop-shadow-[0_0_20px_rgba(225,29,72,0.6)]">
+          GHOST TRAIN: CURSED DEBT & VIRAL HELL
+        </h1>
+        <p class="text-xs sm:text-sm text-purple-200/90 max-w-2xl mx-auto mt-1">
+          I-drag ang mouse o daliri sa 3D screen para lumingon sa VR paligid. Pumili ng iyong kapalaran sa ibaba:
+        </p>
+      </div>
+
+      <!-- TWO HORROR GAMES GRID -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+        <!-- GAME 1 CARD -->
+        <div class="neon-card rounded-2xl p-5 flex flex-col justify-between relative overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2.5 py-1 rounded-lg bg-amber-950/90 border border-amber-500/40 text-amber-300 font-cyber text-xs font-bold">
+                GAME 1 • RESTAURANT & TRAIN STATION
+              </span>
+              <span class="font-cyber text-xs text-emerald-400 font-bold">
+                BEST: LVL <span id="g1-best-lvl">1</span>/100
+              </span>
+            </div>
+            <h2 class="font-cyber text-xl md:text-2xl font-black text-white mb-2">
+              🍜 GRIM REAPER'S CURSED RESTAURANT
+            </h2>
+            <p class="text-xs md:text-sm text-purple-200/90 leading-relaxed mb-3">
+              May sumpa ka para pagbayaran ang kasalanan ng mga <span class="text-rose-400 font-semibold">massacres, robbers, at bandits</span>. May <span class="text-amber-300 font-bold">60 segundo</span> ka lang para iluto at ibigay ang tamang pagkain sa mga pasahero bago umalis ang Ghost Train. Kapag may naiwan o nagalit pag-zero ng oras, papasok ang <span class="text-red-400 font-bold">Grim Reaper</span> at kukunin ang kaluluwa ninyo sa Purgatorio at Inferno!
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-purple-500/20">
+            <button onclick="launchGame(1, false)" class="neon-btn flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-700 to-amber-700 text-white font-cyber font-bold text-xs md:text-sm tracking-wider cursor-pointer">
+              ▶ MAGLARO (LVL <span id="g1-continue-lvl">1</span>)
+            </button>
+            <button onclick="launchGame(1, true)" class="px-3 py-3 rounded-xl bg-purple-950 hover:bg-purple-800 border border-purple-500/40 text-purple-200 font-cyber text-xs cursor-pointer" title="Simulan sa Level 1">
+              ↺ LVL 1
+            </button>
+          </div>
+        </div>
+
+        <!-- GAME 2 CARD -->
+        <div class="neon-card rounded-2xl p-5 flex flex-col justify-between relative overflow-hidden">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="px-2.5 py-1 rounded-lg bg-fuchsia-950/90 border border-fuchsia-500/40 text-fuchsia-300 font-cyber text-xs font-bold">
+                GAME 2 • CURSED VLOGGER INSIDE TRAIN
+              </span>
+              <span class="font-cyber text-xs text-emerald-400 font-bold">
+                BEST: LVL <span id="g2-best-lvl">1</span>/100
+              </span>
+            </div>
+            <h2 class="font-cyber text-xl md:text-2xl font-black text-white mb-2">
+              📹 GHOST TRAIN: DON'T HIT 1 MILLION!
+            </h2>
+            <p class="text-xs md:text-sm text-purple-200/90 leading-relaxed mb-3">
+              Nasa loob ka ng umaandar na Ghost Train at kusang nagla-livestream ang camera mo! Iwasang umabot sa <span class="text-rose-400 font-bold">1,000,000 Views, Likes, Shares, Comments, o Subscribers</span>. Pindutin nang mabilisan ang <span class="text-cyan-300 font-bold">[SPACEBAR]</span> sa loob ng <span class="text-amber-300 font-bold">60 segundo</span> para pigilan ang kasikatan—dahil kapag nalaman ng multo na sikat ka at sakim, walang takas sa impyerno!
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-purple-500/20">
+            <button onclick="launchGame(2, false)" class="neon-btn flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-fuchsia-700 to-indigo-700 text-white font-cyber font-bold text-xs md:text-sm tracking-wider cursor-pointer">
+              ▶ MAGLARO (LVL <span id="g2-continue-lvl">1</span>)
+            </button>
+            <button onclick="launchGame(2, true)" class="px-3 py-3 rounded-xl bg-purple-950 hover:bg-purple-800 border border-purple-500/40 text-purple-200 font-cyber text-xs cursor-pointer" title="Simulan sa Level 1">
+              ↺ LVL 1
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PERMANENT SAVED HISTORY HIGHSCORES (NEVER DELETABLE) -->
+      <div class="neon-card rounded-2xl p-4 md:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="text-xl">📜</span>
+            <h3 class="font-cyber text-sm md:text-base font-black text-amber-400 tracking-wider">
+              LOAD SAVED HISTORY HIGHSCORES (PERMANENT IMMORTAL ARCHIVE)
+            </h3>
+          </div>
+          <span class="px-3 py-1 rounded-full bg-emerald-950/90 border border-emerald-500/50 text-emerald-300 text-[11px] font-mono">
+            🔒 PERMANENTLY LOCKED • NO DELETE • REAL-TIME STAMP
+          </span>
+        </div>
+
+        <div class="max-h-44 overflow-y-auto rounded-xl border border-purple-500/25 bg-black/70">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="border-b border-purple-500/30 text-purple-300 font-cyber bg-purple-950/50">
+                <th class="py-2 px-3">PLAYER NAME</th>
+                <th class="py-2 px-3">HORROR GAME</th>
+                <th class="py-2 px-3">LEVEL REACHED</th>
+                <th class="py-2 px-3">STATUS</th>
+                <th class="py-2 px-3">REAL-TIME CURRENT STAMP</th>
+              </tr>
+            </thead>
+            <tbody id="highscore-tbody" class="divide-y divide-purple-500/15 font-mono">
+              <!-- Populated permanently from localStorage -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- GAME 1 HUD: CURSED TRAIN STATION RESTAURANT                           -->
+  <!-- ===================================================================== -->
+  <section id="game1-hud" class="hidden fixed inset-0 z-20 pointer-events-none pt-16 pb-4 px-4 flex flex-col justify-between">
+    <!-- Top Status Bar -->
+    <div class="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 pointer-events-auto">
+      <div class="flex items-center gap-3 bg-black/80 border border-amber-500/40 rounded-2xl px-4 py-2.5 backdrop-blur-md">
+        <div>
+          <div class="text-[10px] font-cyber text-amber-400">GRIM REAPER DEBT</div>
+          <div class="font-cyber text-lg md:text-xl font-black text-white">LEVEL <span id="g1-lvl-display">1</span> / 100</div>
+        </div>
+        <div class="h-8 w-px bg-purple-500/30"></div>
+        <div>
+          <div class="text-[10px] font-cyber text-emerald-400">BOARDED TRAIN</div>
+          <div class="font-cyber text-lg md:text-xl font-black text-emerald-300"><span id="g1-served-count">0</span> / <span id="g1-total-customers">3</span></div>
+        </div>
+      </div>
+
+      <!-- 60s Train Countdown -->
+      <div id="g1-timer-box" class="bg-black/85 border-2 border-rose-500/70 rounded-2xl px-6 py-2 text-center backdrop-blur-md">
+        <div class="text-[10px] font-cyber text-rose-300 tracking-widest">TRAIN DEPARTURE COUNTDOWN</div>
+        <div id="g1-timer" class="font-cyber text-3xl md:text-4xl font-black text-rose-500">60.0s</div>
+      </div>
+
+      <button onclick="returnToHub()" class="px-4 py-2.5 rounded-xl bg-black/80 hover:bg-rose-950 border border-purple-500/40 text-xs font-cyber text-purple-200 cursor-pointer">
+        ✖ EXIT TO HUB
+      </button>
+    </div>
+
+    <!-- Center Customer Orders Queue -->
+    <div class="max-w-5xl w-full mx-auto my-auto pointer-events-auto">
+      <div class="text-center mb-2">
+        <span id="g1-status-banner" class="inline-block px-4 py-1 rounded-full bg-black/80 border border-amber-400/50 text-amber-300 text-xs md:text-sm font-semibold">
+          Iluto ang order (1-4) at i-click ang Customer para ibigay bago umalis ang tren!
+        </span>
+      </div>
+      <div id="g1-customers-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+        <!-- Customer cards dynamically rendered here -->
+      </div>
+    </div>
+
+    <!-- Bottom Kitchen Stove & Prepared Dish Controls -->
+    <div class="max-w-5xl w-full mx-auto bg-black/85 border border-purple-500/40 rounded-2xl p-3 md:p-4 backdrop-blur-md pointer-events-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">🔥</span>
+          <span class="font-cyber text-xs md:text-sm font-bold text-amber-300">HAUNTED STOVE (Pindutin ang 1-4 o i-click para magluto):</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-purple-300">HAWAK NA PAGKAIN:</span>
+          <span id="g1-held-dish" class="px-3 py-1 rounded-lg bg-purple-950 border border-fuchsia-500/50 font-cyber text-xs font-bold text-fuchsia-300">
+            WALA PA
+          </span>
+          <button onclick="trashHeldDish()" class="px-2.5 py-1 rounded-lg bg-rose-950 hover:bg-rose-800 text-[11px] font-cyber text-rose-300 cursor-pointer">
+            🗑️ ITAPON
+          </button>
+        </div>
+      </div>
+
+      <!-- Cooking Progress Bar -->
+      <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden mb-3 border border-purple-500/30">
+        <div id="g1-cook-progress" class="h-full bg-gradient-to-r from-amber-500 to-rose-500 w-0 transition-all duration-75"></div>
+      </div>
+
+      <!-- 4 Cursed Recipes -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <button onclick="cookRecipe(0)" class="neon-btn p-2.5 rounded-xl bg-amber-950/80 hover:bg-amber-900 border border-amber-500/50 text-left flex items-center gap-2.5 cursor-pointer">
+          <span class="text-2xl">🍜</span>
+          <div>
+            <div class="font-cyber text-xs font-bold text-amber-300">[1] SOUL RAMEN</div>
+            <div class="text-[10px] text-amber-100/80">Mainit na Sabaw ng Kaluluwa</div>
+          </div>
+        </button>
+        <button onclick="cookRecipe(1)" class="neon-btn p-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-left flex items-center gap-2.5 cursor-pointer">
+          <span class="text-2xl">🍔</span>
+          <div>
+            <div class="font-cyber text-xs font-bold text-rose-300">[2] HELLFIRE BURGER</div>
+            <div class="text-[10px] text-rose-100/80">Inihaw sa Apoy ng Impyerno</div>
+          </div>
+        </button>
+        <button onclick="cookRecipe(2)" class="neon-btn p-2.5 rounded-xl bg-purple-950/80 hover:bg-purple-900 border border-purple-500/50 text-left flex items-center gap-2.5 cursor-pointer">
+          <span class="text-2xl">☕</span>
+          <div>
+            <div class="font-cyber text-xs font-bold text-purple-300">[3] CURSED COFFEE</div>
+            <div class="text-[10px] text-purple-100/80">Kapeng Pampagising sa Patay</div>
+          </div>
+        </button>
+        <button onclick="cookRecipe(3)" class="neon-btn p-2.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/50 text-left flex items-center gap-2.5 cursor-pointer">
+          <span class="text-2xl">🍱</span>
+          <div>
+            <div class="font-cyber text-xs font-bold text-emerald-300">[4] PURGATORY BENTO</div>
+            <div class="text-[10px] text-emerald-100/80">Baon sa Kabilang Buhay</div>
+          </div>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- GAME 2 HUD: GHOST TRAIN CURSED VLOGGER (DON'T HIT 1 MILLION)          -->
+  <!-- ===================================================================== -->
+  <section id="game2-hud" class="hidden fixed inset-0 z-20 pointer-events-none pt-16 pb-4 px-4 flex flex-col justify-between">
+    <!-- Top Bar -->
+    <div class="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 pointer-events-auto">
+      <div class="flex items-center gap-3 bg-black/80 border border-fuchsia-500/40 rounded-2xl px-4 py-2.5 backdrop-blur-md">
+        <div>
+          <div class="text-[10px] font-cyber text-fuchsia-400">CURSED VLOGGER STREAM</div>
+          <div class="font-cyber text-lg md:text-xl font-black text-white">LEVEL <span id="g2-lvl-display">1</span> / 100</div>
+        </div>
+        <div class="h-8 w-px bg-purple-500/30"></div>
+        <div>
+          <div class="text-[10px] font-cyber text-rose-400">SOUL LIVES</div>
+          <div id="g2-lives-display" class="text-lg md:text-xl">❤️❤️❤️</div>
+        </div>
+      </div>
+
+      <!-- 60s Survival Countdown -->
+      <div id="g2-timer-box" class="bg-black/85 border-2 border-cyan-500/70 rounded-2xl px-6 py-2 text-center backdrop-blur-md">
+        <div class="text-[10px] font-cyber text-cyan-300 tracking-widest">SURVIVE UNTIL 0.0s</div>
+        <div id="g2-timer" class="font-cyber text-3xl md:text-4xl font-black text-cyan-400">60.0s</div>
+      </div>
+
+      <button onclick="returnToHub()" class="px-4 py-2.5 rounded-xl bg-black/80 hover:bg-rose-950 border border-purple-500/40 text-xs font-cyber text-purple-200 cursor-pointer">
+        ✖ EXIT TO HUB
+      </button>
+    </div>
+
+    <!-- Center Vlogging Camera & 5 Social Media Danger Meters -->
+    <div class="max-w-4xl w-full mx-auto my-auto bg-black/80 border-2 border-rose-500/50 rounded-2xl p-4 md:p-6 backdrop-blur-md pointer-events-auto">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-3 h-3 rounded-full bg-red-600 animate-ping"></span>
+          <span class="font-cyber text-xs md:text-sm font-black text-red-400 tracking-wider">REC • AUTO-VLOGGING ON GHOST TRAIN</span>
+        </div>
+        <span class="font-mono text-xs text-amber-300 font-bold">LIMIT: 1,000,000 = INSTANT DEATH!</span>
+      </div>
+
+      <div id="g2-meters-container" class="space-y-3">
+        <!-- 5 Social Metrics generated cleanly -->
+      </div>
+    </div>
+
+    <!-- Bottom Spacebar Mash Control -->
+    <div class="max-w-3xl w-full mx-auto text-center pointer-events-auto">
+      <button id="g2-mash-btn" onmousedown="mashSuppressClout()" ontouchstart="event.preventDefault(); mashSuppressClout();"
+        class="neon-btn w-full py-4 md:py-5 px-6 rounded-2xl bg-gradient-to-r from-rose-700 via-fuchsia-700 to-indigo-700 border-2 border-white/40 text-white font-cyber font-black text-base md:text-xl tracking-wider shadow-2xl active:scale-95 transition-transform cursor-pointer">
+        ⚡ PINDUTIN NANG MABILIS ANG [SPACEBAR] O I-TAP ITO PARA PIGILAN ANG 1M VIEWS! ⚡
+      </button>
+    </div>
+  </section>
+
+  <script>
+    // =========================================================================
+    // 1. PERMANENT REAL-TIME STORAGE & HIGHSCORE ARCHIVE (NEVER DELETABLE)
+    // =========================================================================
+    const STORAGE_KEY_SAVES = 'GHOST_TRAIN_PERMANENT_IMMORTAL_ARCHIVE_V1';
+    const STORAGE_KEY_PROFILE = 'GHOST_TRAIN_PLAYER_PROFILE_V1';
+
+    let playerProfile = {
+      name: 'CURSED_SOUL',
+      g1Level: 1,
+      g1Best: 1,
+      g2Level: 1,
+      g2Best: 1
+    };
+
+    function loadProfile() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_PROFILE);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          playerProfile = { ...playerProfile, ...parsed };
+        }
+      } catch (e) { console.warn('Profile read fallback', e); }
+      updateProfileUI();
+    }
+
+    function saveProfile() {
+      try {
+        localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(playerProfile));
+      } catch (e) { console.warn('Profile save fallback', e); }
+      updateProfileUI();
+    }
+
+    function getRealtimeStamp() {
+      const now = new Date();
+      return now.toLocaleString('en-PH', {
+        year: 'numeric', month: 'short', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: true
+      });
+    }
+
+    // Permanent append-only history log (never deleted)
+    function recordPermanentHistory(gameTitle, levelReached, statusText) {
+      try {
+        const existingRaw = localStorage.getItem(STORAGE_KEY_SAVES);
+        const list = existingRaw ? JSON.parse(existingRaw) : [];
+        const entry = {
+          id: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+          playerName: playerProfile.name || 'CURSED_SOUL',
+          game: gameTitle,
+          level: levelReached,
+          status: statusText,
+          timestamp: getRealtimeStamp()
+        };
+        list.unshift(entry);
+        // Keep up to 500 permanent records, never wipe
+        localStorage.setItem(STORAGE_KEY_SAVES, JSON.stringify(list.slice(0, 500)));
+        renderHighscores();
+        return entry;
+      } catch (e) {
+        console.warn('Permanent archive error', e);
+        return null;
+      }
+    }
+
+    function renderHighscores() {
+      const tbody = document.getElementById('highscore-tbody');
+      let list = [];
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_SAVES);
+        if (raw) list = JSON.parse(raw);
+      } catch (e) {}
+
+      if (list.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-4 px-3 text-center text-purple-300/70">
+              Wala pang naitalang nakaligtas. Tapusin ang mga levels hanggang Level 100 para mailock ang pangalan mo habambuhay!
+            </td>
+          </tr>`;
+        return;
+      }
+
+      tbody.innerHTML = list.map(item => {
+        const is100 = item.level >= 100;
+        return `
+          <tr class="${is100 ? 'bg-amber-950/40 text-amber-300' : 'text-purple-100'} hover:bg-purple-900/30">
+            <td class="py-2 px-3 font-bold">${escapeHTML(item.playerName)}</td>
+            <td class="py-2 px-3">${escapeHTML(item.game)}</td>
+            <td class="py-2 px-3 font-bold ${is100 ? 'text-amber-400' : 'text-emerald-400'}">LVL ${item.level} / 100</td>
+            <td class="py-2 px-3">${escapeHTML(item.status)}</td>
+            <td class="py-2 px-3 text-cyan-300">${escapeHTML(item.timestamp)}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function updateProfileUI() {
+      document.getElementById('hud-player-name').textContent = playerProfile.name;
+      document.getElementById('g1-best-lvl').textContent = playerProfile.g1Best;
+      document.getElementById('g1-continue-lvl').textContent = playerProfile.g1Level;
+      document.getElementById('g2-best-lvl').textContent = playerProfile.g2Best;
+      document.getElementById('g2-continue-lvl').textContent = playerProfile.g2Level;
+    }
+
+    function openNameModal() {
+      document.getElementById('player-name-input').value = playerProfile.name;
+      document.getElementById('name-modal').classList.remove('hidden');
+    }
+
+    function savePlayerName() {
+      const val = document.getElementById('player-name-input').value.trim().toUpperCase();
+      if (val) {
+        playerProfile.name = val;
+        saveProfile();
+      }
+      document.getElementById('name-modal').classList.add('hidden');
+      initAudioEngine();
+      speakHorror(`Maligayang pagdating, ${playerProfile.name}. Nakatali na ang kaluluwa mo sa Ghost Train.`);
+    }
+
+    // Live clock updater
+    setInterval(() => {
+      document.getElementById('live-clock').textContent = getRealtimeStamp();
+    }, 1000);
+
+    // =========================================================================
+    // 2. PROCEDURAL HORROR AUDIO & AI VOICES (WEB AUDIO + WEB SPEECH API)
+    // =========================================================================
+    let audioCtx = null;
+    let audioEnabled = true;
+    let voiceEnabled = true;
+    let ambientDroneOsc = null;
+    let ambientGain = null;
+
+    function initAudioEngine() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) {
+          audioCtx = new AudioContext();
+          startHorrorDrone();
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    function startHorrorDrone() {
+      if (!audioCtx || ambientDroneOsc) return;
+      try {
+        ambientDroneOsc = audioCtx.createOscillator();
+        const subOsc = audioCtx.createOscillator();
+        ambientGain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+
+        ambientDroneOsc.type = 'sawtooth';
+        ambientDroneOsc.frequency.value = 46; // Deep eerie bass drone
+        subOsc.type = 'sine';
+        subOsc.frequency.value = 32;
+
+        filter.type = 'lowpass';
+        filter.frequency.value = 140;
+
+        ambientGain.gain.value = audioEnabled ? 0.08 : 0.0;
+
+        ambientDroneOsc.connect(filter);
+        subOsc.connect(filter);
+        filter.connect(ambientGain);
+        ambientGain.connect(audioCtx.destination);
+
+        ambientDroneOsc.start();
+        subOsc.start();
+      } catch (e) {}
+    }
+
+    function playSFX(type) {
+      if (!audioEnabled) return;
+      initAudioEngine();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      if (type === 'cook') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.exponentialRampToValueAtTime(640, now + 0.18);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.21);
+      } else if (type === 'serve') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.setValueAtTime(783.99, now + 0.1);
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.36);
+      } else if (type === 'mash') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(180 + Math.random() * 140, now);
+        osc.frequency.exponentialRampToValueAtTime(70, now + 0.08);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.095);
+      } else if (type === 'trainHorn') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.linearRampToValueAtTime(98, now + 1.2);
+        gain.gain.setValueAtTime(0.22, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 1.35);
+      } else if (type === 'jumpscare') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(920, now);
+        osc.frequency.exponentialRampToValueAtTime(65, now + 0.9);
+        gain.gain.setValueAtTime(0.38, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 1.0);
+      }
+    }
+
+    function speakHorror(text, pitch = 0.55, rate = 0.92) {
+      if (!voiceEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.pitch = pitch;
+        utter.rate = rate;
+        utter.volume = 1.0;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    function toggleAudio() {
+      audioEnabled = !audioEnabled;
+      initAudioEngine();
+      if (ambientGain) ambientGain.gain.value = audioEnabled ? 0.08 : 0.0;
+      document.getElementById('btn-audio-toggle').textContent = audioEnabled ? '🔊 HORROR AUDIO: ON' : '🔇 HORROR AUDIO: OFF';
+    }
+
+    function toggleVoice() {
+      voiceEnabled = !voiceEnabled;
+      if (!voiceEnabled && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.getElementById('btn-voice-toggle').textContent = voiceEnabled ? '🗣️ AI VOICE: ON' : '🤐 AI VOICE: OFF';
+    }
+
+    function toggleVRMode() {
+      document.body.classList.toggle('vr-visor-active');
+      const active = document.body.classList.contains('vr-visor-active');
+      document.getElementById('btn-vr-toggle').textContent = active ? '🥽 VR VISOR: ON' : '🥽 VR VISOR: OFF';
+    }
+
+    // =========================================================================
+    // 3. THREE.JS 3D WEBGL SCENE (RESTAURANT STATION & MOVING GHOST TRAIN)
+    // =========================================================================
+    let scene, camera, renderer;
+    let hubGroup, game1Group, game2Group;
+    let ghostTrainMesh, grimReaperMesh, vloggerGhostMesh;
+    let tunnelRings = [];
+    let cameraYaw = 0, cameraPitch = 0;
+    let isDragging = false, prevPointer = { x: 0, y: 0 };
+
+    function initThreeJS() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x090212, 0.035);
+
+      camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 200);
+      camera.position.set(0, 2.2, 6);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // Ambient & Horror Neon Lights
+      const ambient = new THREE.AmbientLight(0x3b1d5e, 1.1);
+      scene.add(ambient);
+
+      const redSpot = new THREE.PointLight(0xff1e56, 2.5, 30);
+      redSpot.position.set(0, 6, 2);
+      scene.add(redSpot);
+
+      const cyanSpot = new THREE.PointLight(0x00f5d4, 1.8, 25);
+      cyanSpot.position.set(-5, 4, -4);
+      scene.add(cyanSpot);
+
+      buildHubScene();
+      buildGame1StationScene();
+      buildGame2MovingTrainScene();
+
+      switch3DScene('HUB');
+
+      // VR Look-Around Controls (Mouse & Touch Drag)
+      window.addEventListener('mousedown', e => {
+        isDragging = true;
+        prevPointer = { x: e.clientX, y: e.clientY };
+      });
+      window.addEventListener('mouseup', () => { isDragging = false; });
+      window.addEventListener('mousemove', e => {
+        if (!isDragging) return;
+        const dx = e.clientX - prevPointer.x;
+        const dy = e.clientY - prevPointer.y;
+        prevPointer = { x: e.clientX, y: e.clientY };
+        cameraYaw -= dx * 0.004;
+        cameraPitch = Math.max(-0.45, Math.min(0.45, cameraPitch - dy * 0.003));
+      });
+
+      window.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) {
+          isDragging = true;
+          prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
+      }, { passive: true });
+      window.addEventListener('touchend', () => { isDragging = false; });
+      window.addEventListener('touchmove', e => {
+        if (!isDragging || e.touches.length !== 1) return;
+        const dx = e.touches[0].clientX - prevPointer.x;
+        const dy = e.touches[0].clientY - prevPointer.y;
+        prevPointer = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        cameraYaw -= dx * 0.005;
+        cameraPitch = Math.max(-0.45, Math.min(0.45, cameraPitch - dy * 0.004));
+      }, { passive: true });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function buildHubScene() {
+      hubGroup = new THREE.Group();
+      // Cursed Floating Monolith & Railway Tracks
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(60, 60),
+        new THREE.MeshStandardMaterial({ color: 0x0b0514, roughness: 0.8 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      hubGroup.add(floor);
+
+      // Glowing Neon Rails
+      const railMat = new THREE.MeshBasicMaterial({ color: 0xa855f7 });
+      for (let x of [-1.2, 1.2]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 50), railMat);
+        rail.position.set(x, 0.06, -10);
+        hubGroup.add(rail);
+      }
+
+      // Eerie Floating Torus Portal
+      const portal = new THREE.Mesh(
+        new THREE.TorusGeometry(3.2, 0.12, 16, 64),
+        new THREE.MeshBasicMaterial({ color: 0xff1e56 })
+      );
+      portal.position.set(0, 3.2, -8);
+      hubGroup.add(portal);
+
+      scene.add(hubGroup);
+    }
+
+    function buildGame1StationScene() {
+      game1Group = new THREE.Group();
+
+      // Station Platform & Restaurant Floor
+      const floor = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 0.4, 24),
+        new THREE.MeshStandardMaterial({ color: 0x160b24, roughness: 0.7 })
+      );
+      floor.position.y = -0.2;
+      game1Group.add(floor);
+
+      // Restaurant Kitchen Counter
+      const counter = new THREE.Mesh(
+        new THREE.BoxGeometry(8, 1.1, 1.4),
+        new THREE.MeshStandardMaterial({ color: 0x2b123d, metalness: 0.4, roughness: 0.5 })
+      );
+      counter.position.set(0, 0.55, 2.2);
+      game1Group.add(counter);
+
+      // Glowing Stove Burners
+      const burnerColors = [0xf59e0b, 0xef4444, 0xa855f7, 0x10b981];
+      for (let i = 0; i < 4; i++) {
+        const burner = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.35, 0.35, 0.08, 20),
+          new THREE.MeshBasicMaterial({ color: burnerColors[i] })
+        );
+        burner.position.set(-2.4 + i * 1.6, 1.12, 2.2);
+        game1Group.add(burner);
+      }
+
+      // Ghost Train on Platform Tracks (z = -6)
+      ghostTrainMesh = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(16, 2.8, 2.6),
+        new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.8, roughness: 0.2 })
+      );
+      body.position.y = 1.5;
+      ghostTrainMesh.add(body);
+
+      // Glowing Haunted Train Windows
+      const winMat = new THREE.MeshBasicMaterial({ color: 0xff2a5f });
+      for (let i = -5; i <= 5; i += 2) {
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.8), winMat);
+        win.position.set(i, 1.8, 1.32);
+        ghostTrainMesh.add(win);
+      }
+      ghostTrainMesh.position.set(0, 0, -6.5);
+      game1Group.add(ghostTrainMesh);
+
+      // Grim Reaper 3D Spectre (Hidden until Game Over or looming in shadows)
+      grimReaperMesh = new THREE.Group();
+      const cloak = new THREE.Mesh(
+        new THREE.ConeGeometry(1.1, 3.4, 16),
+        new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9 })
+      );
+      cloak.position.y = 1.7;
+      grimReaperMesh.add(cloak);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+      const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), eyeMat);
+      const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), eyeMat);
+      leftEye.position.set(-0.22, 2.9, 0.45);
+      rightEye.position.set(0.22, 2.9, 0.45);
+      grimReaperMesh.add(leftEye, rightEye);
+
+      // Scythe
+      const staff = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 3.8),
+        new THREE.MeshBasicMaterial({ color: 0x71717a })
+      );
+      staff.position.set(1.0, 1.9, 0.3);
+      grimReaperMesh.add(staff);
+
+      grimReaperMesh.position.set(0, 0, -10);
+      grimReaperMesh.visible = false;
+      game1Group.add(grimReaperMesh);
+
+      scene.add(game1Group);
+    }
+
+    function buildGame2MovingTrainScene() {
+      game2Group = new THREE.Group();
+
+      // Train Cabin Floor & Ceiling
+      const cabinFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(5.5, 0.2, 24),
+        new THREE.MeshStandardMaterial({ color: 0x140a1f })
+      );
+      cabinFloor.position.y = 0;
+      game2Group.add(cabinFloor);
+
+      // Moving Tunnel Rings Outside Train Windows
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x581c87, wireframe: true });
+      for (let i = 0; i < 16; i++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.08, 8, 24), ringMat);
+        ring.position.set(0, 2.5, -i * 4);
+        tunnelRings.push(ring);
+        game2Group.add(ring);
+      }
+
+      // Cursed Ghost Approaching Inside the Train Cabin as Views approach 1M
+      vloggerGhostMesh = new THREE.Group();
+      const ghostBody = new THREE.Mesh(
+        new THREE.ConeGeometry(0.9, 2.8, 16),
+        new THREE.MeshStandardMaterial({ color: 0x09090b, transparent: true, opacity: 0.88 })
+      );
+      ghostBody.position.y = 1.4;
+      vloggerGhostMesh.add(ghostBody);
+
+      const gEyeMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
+      const e1 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), gEyeMat);
+      const e2 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), gEyeMat);
+      e1.position.set(-0.2, 2.3, 0.4);
+      e2.position.set(0.2, 2.3, 0.4);
+      vloggerGhostMesh.add(e1, e2);
+
+      vloggerGhostMesh.position.set(0, 0, -12);
+      game2Group.add(vloggerGhostMesh);
+
+      scene.add(game2Group);
+    }
+
+    function switch3DScene(mode) {
+      hubGroup.visible = mode === 'HUB';
+      game1Group.visible = mode === 'GAME1';
+      game2Group.visible = mode === 'GAME2';
+      cameraYaw = 0;
+      cameraPitch = 0;
+      if (mode === 'GAME1') {
+        camera.position.set(0, 2.4, 5.2);
+      } else if (mode === 'GAME2') {
+        camera.position.set(0, 1.9, 4.5);
+      } else {
+        camera.position.set(0, 2.2, 6);
+      }
+    }
+
+    // =========================================================================
+    // 4. GAME STATE & CORE ENGINE (GAME 1 & GAME 2)
+    // =========================================================================
+    let activeMode = 'HUB'; // 'HUB' | 'GAME1' | 'GAME2'
+    let lastTimestamp = 0;
+
+    const RECIPES = [
+      { id: 0, name: 'SOUL RAMEN', icon: '🍜', color: 'amber' },
+      { id: 1, name: 'HELLFIRE BURGER', icon: '🍔', color: 'rose' },
+      { id: 2, name: 'CURSED COFFEE', icon: '☕', color: 'purple' },
+      { id: 3, name: 'PURGATORY BENTO', icon: '🍱', color: 'emerald' }
+    ];
+
+    const GHOST_PASSENGERS = [
+      'BANDIT_GHOST', 'CURSED_ROBBER', 'TRAIN_SPECTRE', 'BLOOD_PASSENGER',
+      'SHADOW_THIEF', 'LOST_SOUL', 'INFERNO_NOMAD', 'PHANTOM_COMMUTER'
+    ];
+
+    // Game 1 State
+    let g1 = {
+      level: 1,
+      timeLeft: 60,
+      customers: [],
+      servedCount: 0,
+      totalCustomers: 3,
+      cookingRecipe: null,
+      cookProgress: 0,
+      heldDish: null,
+      running: false
+    };
+
+    // Game 2 State
+    let g2 = {
+      level: 1,
+      timeLeft: 60,
+      lives: 3,
+      metrics: [
+        { key: 'views', label: '👁️ VIEWS', val: 120000 },
+        { key: 'likes', label: '👍 LIKES', val: 95000 },
+        { key: 'shares', label: '🔁 SHARES', val: 80000 },
+        { key: 'comments', label: '💬 COMMENTS', val: 75000 },
+        { key: 'subs', label: '🔔 SUBSCRIBERS', val: 110000 }
+      ],
+      running: false
+    };
+
+    function launchGame(gameNum, resetToOne) {
+      initAudioEngine();
+      document.getElementById('hub-screen').classList.add('hidden');
+      document.getElementById('jumpscare-overlay').classList.add('hidden');
+      document.getElementById('victory-overlay').classList.add('hidden');
+      document.body.classList.remove('jumpscare-shake');
+
+      if (gameNum === 1) {
+        if (resetToOne) playerProfile.g1Level = 1;
+        startGame1Level(playerProfile.g1Level);
+      } else {
+        if (resetToOne) playerProfile.g2Level = 1;
+        startGame2Level(playerProfile.g2Level);
+      }
+    }
+
+    function returnToHub() {
+      activeMode = 'HUB';
+      g1.running = false;
+      g2.running = false;
+      document.body.classList.remove('jumpscare-shake');
+      document.getElementById('game1-hud').classList.add('hidden');
+      document.getElementById('game2-hud').classList.add('hidden');
+      document.getElementById('jumpscare-overlay').classList.add('hidden');
+      document.getElementById('victory-overlay').classList.add('hidden');
+      document.getElementById('hub-screen').classList.remove('hidden');
+      switch3DScene('HUB');
+      updateProfileUI();
+      renderHighscores();
+    }
+
+    function retryCurrentLevel() {
+      document.getElementById('jumpscare-overlay').classList.add('hidden');
+      document.body.classList.remove('jumpscare-shake');
+      if (activeMode === 'GAME1') {
+        startGame1Level(g1.level);
+      } else if (activeMode === 'GAME2') {
+        startGame2Level(g2.level);
+      }
+    }
+
+    function startNextLevel() {
+      document.getElementById('victory-overlay').classList.add('hidden');
+      if (activeMode === 'GAME1') {
+        const next = Math.min(100, g1.level + 1);
+        startGame1Level(next);
+      } else if (activeMode === 'GAME2') {
+        const next = Math.min(100, g2.level + 1);
+        startGame2Level(next);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // GAME 1 LOGIC: CURSED TRAIN STATION RESTAURANT
+    // -------------------------------------------------------------------------
+    function startGame1Level(lvl) {
+      activeMode = 'GAME1';
+      switch3DScene('GAME1');
+      document.getElementById('game2-hud').classList.add('hidden');
+      document.getElementById('game1-hud').classList.remove('hidden');
+
+      grimReaperMesh.visible = false;
+      grimReaperMesh.position.set(0, 0, -10);
+      ghostTrainMesh.position.x = -14; // Train approaches station
+
+      const customerCount = Math.min(8, 3 + Math.floor((lvl - 1) / 12));
+      g1 = {
+        level: lvl,
+        timeLeft: 60.0,
+        customers: [],
+        servedCount: 0,
+        totalCustomers: customerCount,
+        cookingRecipe: null,
+        cookProgress: 0,
+        heldDish: null,
+        running: true
+      };
+
+      for (let i = 0; i < customerCount; i++) {
+        const recipe = RECIPES[Math.floor(Math.random() * RECIPES.length)];
+        const name = GHOST_PASSENGERS[i % GHOST_PASSENGERS.length] + ' #' + (i + 1);
+        g1.customers.push({
+          id: i,
+          name,
+          recipe,
+          patience: 100,
+          patienceDrain: 1.1 + lvl * 0.045,
+          served: false
+        });
+      }
+
+      document.getElementById('g1-lvl-display').textContent = lvl;
+      document.getElementById('g1-total-customers').textContent = customerCount;
+      document.getElementById('g1-served-count').textContent = '0';
+      document.getElementById('g1-held-dish').textContent = 'WALA PA';
+      document.getElementById('g1-cook-progress').style.width = '0%';
+      document.getElementById('g1-status-banner').textContent = `Level ${lvl}: Pagsilbihan ang ${customerCount} pasahero bago umalis ang Ghost Train!`;
+
+      renderGame1Customers();
+      playSFX('trainHorn');
+      speakHorror(`Level ${lvl}. May animnapung segundo ka para pagbayaran ang kasalanan ng mga magnanakaw at bandido.`);
+    }
+
+    function cookRecipe(recipeIdx) {
+      if (!g1.running) return;
+      initAudioEngine();
+      if (g1.heldDish !== null) {
+        document.getElementById('g1-status-banner').textContent = '⚠️ May hawak ka nang pagkain! Ibigay muna sa customer o itapon!';
+        return;
+      }
+      g1.cookingRecipe = RECIPES[recipeIdx];
+      g1.cookProgress = 0;
+      playSFX('cook');
+      document.getElementById('g1-status-banner').textContent = `🔥 Niluluto ang ${g1.cookingRecipe.icon} ${g1.cookingRecipe.name}...`;
+    }
+
+    function trashHeldDish() {
+      g1.heldDish = null;
+      g1.cookingRecipe = null;
+      g1.cookProgress = 0;
+      document.getElementById('g1-held-dish').textContent = 'WALA PA';
+      document.getElementById('g1-cook-progress').style.width = '0%';
+    }
+
+    function serveCustomer(customerId) {
+      if (!g1.running) return;
+      const cust = g1.customers.find(c => c.id === customerId);
+      if (!cust || cust.served) return;
+
+      if (g1.heldDish === null) {
+        document.getElementById('g1-status-banner').textContent = '❌ Magluto ka muna sa stove (1-4) bago mag-serve!';
+        return;
+      }
+
+      if (g1.heldDish.id !== cust.recipe.id) {
+        // Wrong food served!
+        triggerJumpscare(
+          'MALING PAGKAIN ANG IBINIGAY MO!',
+          `Nagalit si ${cust.name} dahil mali ang order! Lumitaw ang Grim Reaper at kinuha ang kaluluwa ninyo sa Purgatorio at Inferno!`,
+          g1.level
+        );
+        return;
+      }
+
+      // Correct food served!
+      cust.served = true;
+      g1.heldDish = null;
+      g1.servedCount++;
+      document.getElementById('g1-held-dish').textContent = 'WALA PA';
+      document.getElementById('g1-served-count').textContent = g1.servedCount;
+      document.getElementById('g1-status-banner').textContent = `✅ Sumakay na sa tren si ${cust.name}!`;
+      playSFX('serve');
+      renderGame1Customers();
+
+      // Check immediate win if all customers served
+      if (g1.servedCount >= g1.totalCustomers) {
+        completeGame1Level();
+      }
+    }
+
+    function renderGame1Customers() {
+      const grid = document.getElementById('g1-customers-grid');
+      const activeList = g1.customers.filter(c => !c.served).slice(0, 4);
+
+      if (activeList.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center text-emerald-400 font-cyber py-6">LAHAT NG PASAHERO AY SUMAKAY NA SA TREN!</div>`;
+        return;
+      }
+
+      grid.innerHTML = activeList.map(c => {
+        const barColor = c.patience > 50 ? 'bg-emerald-500' : (c.patience > 25 ? 'bg-amber-500' : 'bg-rose-600');
+        return `
+          <div onclick="serveCustomer(${c.id})"
+            class="bg-black/85 hover:bg-purple-950/90 border-2 ${c.patience < 30 ? 'border-rose-500 danger-pulse' : 'border-purple-500/50'} rounded-2xl p-3 text-center cursor-pointer transition-all">
+            <div class="text-3xl mb-1">👻</div>
+            <div class="font-cyber text-[11px] font-bold text-purple-200 truncate">${c.name}</div>
+            <div class="my-2 py-1.5 px-2 rounded-xl bg-purple-900/60 border border-amber-400/40">
+              <div class="text-2xl">${c.recipe.icon}</div>
+              <div class="font-cyber text-[11px] font-black text-amber-300">${c.recipe.name}</div>
+            </div>
+            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+              <div id="cust-bar-${c.id}" class="h-full ${barColor}" style="width: ${Math.max(0, c.patience)}%"></div>
+            </div>
+            <div class="text-[10px] text-purple-300 mt-1">I-click para i-serve</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateGame1(dt) {
+      if (!g1.running) return;
+
+      g1.timeLeft -= dt;
+      if (g1.timeLeft < 0) g1.timeLeft = 0;
+      document.getElementById('g1-timer').textContent = g1.timeLeft.toFixed(1) + 's';
+
+      // Train approach/departure animation
+      if (g1.timeLeft > 10) {
+        ghostTrainMesh.position.x += (0 - ghostTrainMesh.position.x) * Math.min(1, dt * 1.5);
+      } else {
+        // Train starts departing in final 10 seconds
+        ghostTrainMesh.position.x += dt * 2.2;
+      }
+
+      // Cooking progress (faster speed so gameplay is responsive)
+      if (g1.cookingRecipe && g1.heldDish === null) {
+        const cookSpeed = 135; // ~0.74 seconds to finish cooking
+        g1.cookProgress += cookSpeed * dt;
+        document.getElementById('g1-cook-progress').style.width = Math.min(100, g1.cookProgress) + '%';
+        if (g1.cookProgress >= 100) {
+          g1.heldDish = g1.cookingRecipe;
+          g1.cookingRecipe = null;
+          g1.cookProgress = 0;
+          document.getElementById('g1-held-dish').textContent = `${g1.heldDish.icon} ${g1.heldDish.name}`;
+          document.getElementById('g1-status-banner').textContent = `✨ Luto na ang ${g1.heldDish.name}! I-click ang tamang customer!`;
+          playSFX('serve');
+        }
+      }
+
+      // Update active customers patience
+      const visibleCustomers = g1.customers.filter(c => !c.served).slice(0, 4);
+      for (const c of visibleCustomers) {
+        c.patience -= c.patienceDrain * dt;
+        const barEl = document.getElementById(`cust-bar-${c.id}`);
+        if (barEl) barEl.style.width = Math.max(0, c.patience) + '%';
+        if (c.patience <= 0) {
+          triggerJumpscare(
+            'NAG-BACKOUT AT NAGALIT ANG CUSTOMER!',
+            `Hindi nakapaghintay si ${c.name}! Umalis na ang tren at lumitaw ang Grim Reaper upang dalhin kayong lahat sa Purgatorio at Inferno!`,
+            g1.level
+          );
+          return;
+        }
+      }
+
+      // Check 0s Timer End
+      if (g1.timeLeft <= 0) {
+        if (g1.servedCount >= g1.totalCustomers) {
+          completeGame1Level();
+        } else {
+          grimReaperMesh.visible = true;
+          grimReaperMesh.position.set(0, 0, 1.5);
+          triggerJumpscare(
+            'UBOS NA ANG 60 SEGUNDO! UMALIS NA ANG TREN!',
+            `May natitira pang ${g1.totalCustomers - g1.servedCount} customer sa restaurant! Lumitaw ang Grim Reaper at kinuha ang kaluluwa ninyo patungong Inferno!`,
+            g1.level
+          );
+        }
+      }
+    }
+
+    function completeGame1Level() {
+      g1.running = false;
+      const clearedLvl = g1.level;
+      if (clearedLvl >= playerProfile.g1Best) playerProfile.g1Best = clearedLvl;
+      if (clearedLvl < 100) {
+        playerProfile.g1Level = clearedLvl + 1;
+      } else {
+        playerProfile.g1Level = 100;
+      }
+      saveProfile();
+
+      const statusMsg = clearedLvl === 100
+        ? '👑 LEVEL 100 IMMORTALIZED (SAVED FOREVER)'
+        : `SURVIVED LEVEL ${clearedLvl}`;
+      const entry = recordPermanentHistory("Grim Reaper's Restaurant", clearedLvl, statusMsg);
+
+      showVictoryModal(
+        clearedLvl,
+        clearedLvl === 100
+          ? `CONGRATULATIONS ${playerProfile.name}! Natapos mo ang LEVEL 100 at nabayaran ang sumpa! Nakaukit na nang permanente ang pangalan mo habambuhay!`
+          : `Nakasakay na sa Ghost Train ang lahat ng customers bago nag-zero ang oras! Nakaligtas ka sa Grim Reaper!`,
+        entry
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // GAME 2 LOGIC: GHOST TRAIN CURSED VLOGGER (DON'T HIT 1 MILLION)
+    // -------------------------------------------------------------------------
+    function startGame2Level(lvl) {
+      activeMode = 'GAME2';
+      switch3DScene('GAME2');
+      document.getElementById('game1-hud').classList.add('hidden');
+      document.getElementById('game2-hud').classList.remove('hidden');
+
+      const baseStart = Math.min(550000, 140000 + lvl * 3800);
+      g2 = {
+        level: lvl,
+        timeLeft: 60.0,
+        lives: 3,
+        metrics: [
+          { key: 'views', label: '👁️ YOUTUBE VIEWS', val: baseStart + 40000 },
+          { key: 'likes', label: '👍 LIKES', val: baseStart },
+          { key: 'shares', label: '🔁 SHARES', val: baseStart - 20000 },
+          { key: 'comments', label: '💬 COMMENTS', val: baseStart - 15000 },
+          { key: 'subs', label: '🔔 SUBSCRIBERS', val: baseStart + 25000 }
+        ],
+        running: true
+      };
+
+      document.getElementById('g2-lvl-display').textContent = lvl;
+      updateGame2LivesUI();
+      renderGame2Meters();
+      playSFX('trainHorn');
+      speakHorror(`Level ${lvl}. Huwag mong hayaang umabot sa one million ang views at subscribers mo, kundi kukunin ng multo ang kaluluwa mo.`);
+    }
+
+    function updateGame2LivesUI() {
+      document.getElementById('g2-lives-display').textContent = '❤️'.repeat(Math.max(0, g2.lives)) || '💀';
+    }
+
+    function mashSuppressClout() {
+      if (!g2.running) return;
+      initAudioEngine();
+      playSFX('mash');
+
+      // Each spacebar/tap suppresses all 5 viral metrics
+      const suppressPower = Math.max(24000, 48000 - g2.level * 180);
+      for (const m of g2.metrics) {
+        m.val = Math.max(0, m.val - (suppressPower + Math.random() * 14000));
+      }
+      renderGame2Meters();
+    }
+
+    function renderGame2Meters() {
+      const container = document.getElementById('g2-meters-container');
+      container.innerHTML = g2.metrics.map(m => {
+        const pct = Math.min(100, (m.val / 1000000) * 100);
+        const danger = pct >= 78;
+        const barColor = danger
+          ? 'bg-gradient-to-r from-red-600 to-rose-400'
+          : (pct >= 50 ? 'bg-gradient-to-r from-amber-500 to-fuchsia-500' : 'bg-gradient-to-r from-cyan-500 to-purple-500');
+        return `
+          <div>
+            <div class="flex justify-between text-xs font-cyber mb-1">
+              <span class="${danger ? 'text-rose-400 font-black animate-pulse' : 'text-purple-200'}">${m.label}</span>
+              <span class="font-mono font-bold ${danger ? 'text-red-400' : 'text-cyan-300'}">${Math.floor(m.val).toLocaleString()} / 1,000,000</span>
+            </div>
+            <div class="w-full h-3.5 bg-slate-950 rounded-full overflow-hidden border ${danger ? 'border-red-500 danger-pulse' : 'border-purple-500/30'}">
+              <div class="h-full ${barColor} transition-all duration-75" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateGame2(dt) {
+      if (!g2.running) return;
+
+      g2.timeLeft -= dt;
+      if (g2.timeLeft < 0) g2.timeLeft = 0;
+      document.getElementById('g2-timer').textContent = g2.timeLeft.toFixed(1) + 's';
+
+      // Viral growth rate scales with level 1-100
+      const baseGrowth = 52000 + g2.level * 1450;
+      let highestRatio = 0;
+
+      for (const m of g2.metrics) {
+        const spike = Math.random() < 0.06 ? baseGrowth * 0.9 : 0;
+        m.val += (baseGrowth * (0.75 + Math.random() * 0.6) + spike) * dt;
+        const ratio = m.val / 1000000;
+        if (ratio > highestRatio) highestRatio = ratio;
+
+        if (m.val >= 1000000) {
+          g2.lives--;
+          updateGame2LivesUI();
+          if (g2.lives <= 0) {
+            triggerJumpscare(
+              'NAHULI KA NG MULTO! UMABOT SA 1,000,000!',
+              `Umabot sa 1 MILLION ang ${m.label}! Nalaman ng Ghost Train entity na sikat ka at sakim—kahit saan ka magtago, sinusundan ka na niya patungong Impyerno!`,
+              g2.level
+            );
+            return;
+          } else {
+            // Reset overloaded metric to 450k with warning
+            m.val = 450000;
+            playSFX('jumpscare');
+            speakHorror('Babala! Nabawasan ang buhay mo! Huwag mong hayaang sumikat ka!', 0.6, 1.05);
+          }
+        }
+      }
+
+      // Move 3D ghost closer inside the train based on highest viral ratio
+      vloggerGhostMesh.position.z = -12 + highestRatio * 13.5;
+      vloggerGhostMesh.position.x = Math.sin(performance.now() * 0.008) * 0.4;
+
+      renderGame2Meters();
+
+      // Survived 60 seconds!
+      if (g2.timeLeft <= 0) {
+        completeGame2Level();
+      }
+    }
+
+    function completeGame2Level() {
+      g2.running = false;
+      const clearedLvl = g2.level;
+      if (clearedLvl >= playerProfile.g2Best) playerProfile.g2Best = clearedLvl;
+      if (clearedLvl < 100) {
+        playerProfile.g2Level = clearedLvl + 1;
+      } else {
+        playerProfile.g2Level = 100;
+      }
+      saveProfile();
+
+      const statusMsg = clearedLvl === 100
+        ? '👑 LEVEL 100 IMMORTALIZED (NEVER DELETED)'
+        : `SURVIVED GHOST TRAIN LVL ${clearedLvl}`;
+      const entry = recordPermanentHistory("Ghost Train: Cursed Vlogger", clearedLvl, statusMsg);
+
+      showVictoryModal(
+        clearedLvl,
+        clearedLvl === 100
+          ? `CONGRATULATIONS ${playerProfile.name}! Nakaligtas ka hanggang LEVEL 100 nang hindi nagpapakain sa kasikatan ng 1 Million! Permanenteng nakasave na ang pangalan mo!`
+          : `Naubos ang 60 segundo nang hindi umabot sa 1,000,000! Nakaligtas ka sa multo sa loob ng tren!`,
+        entry
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // SHARED JUMPSCARE & VICTORY MODALS
+    // -------------------------------------------------------------------------
+    function triggerJumpscare(title, reason, levelNum) {
+      g1.running = false;
+      g2.running = false;
+      playSFX('jumpscare');
+      document.body.classList.add('jumpscare-shake');
+
+      document.getElementById('jumpscare-title').textContent = title;
+      document.getElementById('jumpscare-reason').textContent = reason;
+      document.getElementById('retry-lvl-label').textContent = levelNum;
+      document.getElementById('jumpscare-overlay').classList.remove('hidden');
+
+      speakHorror(`${title}. Kinuha na ang kaluluwa mo sa impyerno!`, 0.42, 0.88);
+    }
+
+    function showVictoryModal(clearedLvl, desc, historyEntry) {
+      playSFX('serve');
+      const is100 = clearedLvl >= 100;
+      document.getElementById('victory-icon').textContent = is100 ? '👑🏆🔥' : '🚆✨';
+      document.getElementById('victory-title').textContent = is100
+        ? 'CONGRATS! LEVEL 100 COMPLETED!'
+        : `NAKALIGTAS KA SA LEVEL ${clearedLvl}!`;
+      document.getElementById('victory-desc').textContent = desc;
+
+      const stampTime = historyEntry ? historyEntry.timestamp : getRealtimeStamp();
+      document.getElementById('permanent-stamp-box').innerHTML = `
+        <div class="font-bold text-amber-300 mb-1">🔒 PERMANENTLY LOCKED IN SAVED HISTORY HIGHSCORES</div>
+        <div>PLAYER: <span class="text-white font-bold">${escapeHTML(playerProfile.name)}</span> | LEVEL: <span class="text-emerald-400 font-bold">${clearedLvl}/100</span></div>
+        <div>REAL-TIME STAMP: <span class="text-cyan-300">${escapeHTML(stampTime)}</span></div>
+      `;
+
+      const nextBtn = document.getElementById('next-level-btn');
+      if (is100) {
+        nextBtn.classList.add('hidden');
+      } else {
+        nextBtn.classList.remove('hidden');
+        nextBtn.textContent = `SUSUNOD NA LEVEL (${clearedLvl + 1}) ➔`;
+      }
+
+      document.getElementById('victory-overlay').classList.remove('hidden');
+      speakHorror(
+        is100
+          ? `Binabati kita ${playerProfile.name}! Naabot mo ang level one hundred at permanenteng nakasulat na ang pangalan mo sa kasaysayan.`
+          : `Nakaligtas ka sa level ${clearedLvl}. Maghanda sa susunod na pagsubok.`,
+        0.75, 0.96
+      );
+    }
+
+    // Keyboard Shortcuts (1-4 for Cooking in Game 1, Spacebar for Mash in Game 2)
+    window.addEventListener('keydown', e => {
+      if (activeMode === 'GAME1' && g1.running) {
+        if (e.key === '1') cookRecipe(0);
+        else if (e.key === '2') cookRecipe(1);
+        else if (e.key === '3') cookRecipe(2);
+        else if (e.key === '4') cookRecipe(3);
+      } else if (activeMode === 'GAME2' && g2.running) {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          mashSuppressClout();
+        }
+      }
+    });
+
+    // =========================================================================
+    // 5. MAIN 3D ANIMATION & GAME LOOP
+    // =========================================================================
+    function animate(now) {
+      requestAnimationFrame(animate);
+      if (!lastTimestamp) lastTimestamp = now;
+      const dt = Math.min(0.1, (now - lastTimestamp) / 1000);
+      lastTimestamp = now;
+
+      // Apply VR Look-Around Camera Rotation
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = cameraYaw;
+      camera.rotation.x = cameraPitch;
+
+      if (activeMode === 'HUB') {
+        hubGroup.children[3].rotation.z += dt * 0.4;
+      } else if (activeMode === 'GAME1') {
+        updateGame1(dt);
+        if (grimReaperMesh.visible) {
+          grimReaperMesh.position.y = Math.sin(now * 0.006) * 0.25;
+        }
+      } else if (activeMode === 'GAME2') {
+        updateGame2(dt);
+        // Move tunnel rings rapidly to simulate speeding Ghost Train
+        for (const ring of tunnelRings) {
+          ring.position.z += dt * (28 + g2.level * 0.35);
+          if (ring.position.z > 8) ring.position.z -= 64;
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      loadProfile();
+      renderHighscores();
+      initThreeJS();
+      document.getElementById('live-clock').textContent = getRealtimeStamp();
+
+      // Prompt player name on first visit
+      if (!localStorage.getItem(STORAGE_KEY_PROFILE)) {
+        openNameModal();
+      }
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
